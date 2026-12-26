@@ -37,6 +37,8 @@ namespace PrettyRegistryXml.Core
 
         }
 
+        private static readonly Regex WhitespaceRunRegex = new Regex(@"\s+", RegexOptions.Compiled);
+
         /// <summary>
         /// Perform the specified whitespace transformation.
         /// </summary>
@@ -45,7 +47,6 @@ namespace PrettyRegistryXml.Core
         /// <returns>the result of the transformation</returns>
         public static string ApplyBehavior(Behavior behavior, string value)
         {
-            const string regex_pattern = @"\s+";
             switch (behavior)
             {
                 case Behavior.Preserve:
@@ -57,13 +58,13 @@ namespace PrettyRegistryXml.Core
                 case Behavior.Trim:
                     return value.Trim();
                 case Behavior.Collapse:
-                    return Regex.Replace(value, regex_pattern, " ");
+                    return WhitespaceRunRegex.Replace(value, " ");
                 case Behavior.EmptyOrSingleTrailingSpace:
                     var temp = value.Trim();
                     if (temp.Length == 0) { return temp; }
                     return temp + " ";
                 case Behavior.TrimStartAndCollapse:
-                    return Regex.Replace(value.TrimStart(), regex_pattern, " ");
+                    return WhitespaceRunRegex.Replace(value.TrimStart(), " ");
 
             }
             return value;

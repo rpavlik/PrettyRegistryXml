@@ -2,10 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 
-using PrettyRegistryXml.Core;
 using System;
 using System.IO;
-using System.Xml.Linq;
+using System.Xml;
+
+using PrettyRegistryXml.Core;
 
 namespace PrettyRegistryXml.OpenXR
 {
@@ -23,28 +24,54 @@ namespace PrettyRegistryXml.OpenXR
         {
             Console.WriteLine("Configuration:");
             Console.WriteLine(options.ToString());
-            Console.WriteLine($"Reading registry from {options.InputFile}");
 
-            var roundtripper = XmlRoundtripper.ParseAndLoad(options.InputFile, out XDocument document);
-
-            Console.WriteLine("Processing with formatter");
             var formatter = new XmlFormatter(options);
-            var result = formatter.Process(document);
-
-            Console.WriteLine($"Writing processed registry to {options.ActualOutputFile}");
-            using var outStream = new FileStream(options.ActualOutputFile, FileMode.Create, FileAccess.Write);
-            roundtripper.Write(result, outStream);
+            if (Directory.Exists(options.InputFile))
+            {
+                Console.WriteLine($"Processing XML files recursively from {options.InputFile} to {options.ActualOutputFile}");
+                int count = RegistryProcessor.ProcessDirectory(
+                    formatter,
+                    options.InputFile,
+                    options.ActualOutputFile,
+                    (inputFile, outputFile) => Console.WriteLine($"Formatted {inputFile} -> {outputFile}"));
+                Console.WriteLine($"Processed {count} XML file(s)");
+            }
+            else
+            {
+                Console.WriteLine($"Formatting registry {options.InputFile} -> {options.ActualOutputFile}");
+                RegistryProcessor.ProcessFile(formatter, options.InputFile, options.ActualOutputFile);
+            }
         }
 
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             var options = Options.Parse(args);
             if (string.IsNullOrEmpty(options.InputFile))
             {
                 Console.WriteLine("Usage: PrettyRegistryXml.OpenXR <input> [<output>] [--wrap-extensions=true/false] ...");
-                return;
+                Console.WriteLine("  <input>  Path to an XML file, or a directory to process *.xml files recursively.");
+                Console.WriteLine("  <output> Output file or directory path (defaults to <input>, replacing in-place).");
+                return 0;
             }
-            Run(options);
+
+            try
+            {
+                Run(options);
+                return 0;
+            }
+            catch (AggregateException ex)
+            {
+                foreach (var inner in ex.Flatten().InnerExceptions)
+                {
+                    Console.Error.WriteLine($"Error: {inner.Message}");
+                }
+                return 1;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is XmlException || ex is InvalidOperationException)
+            {
+                Console.Error.WriteLine($"Error: {ex.Message}");
+                return 1;
+            }
         }
     }
 }

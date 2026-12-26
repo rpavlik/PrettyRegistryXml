@@ -32,7 +32,8 @@ namespace PrettyRegistryXml.Core
             {
                 document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
             }
-            return new XmlRoundtripper(new FileStream(filename, FileMode.Open, FileAccess.Read), encoding);
+            using var stream = new FileStream(filename, FileMode.Open, FileAccess.Read);
+            return new XmlRoundtripper(stream, encoding);
         }
 
         /// <summary>
