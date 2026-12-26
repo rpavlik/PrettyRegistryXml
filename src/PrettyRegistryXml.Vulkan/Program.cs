@@ -20,8 +20,21 @@ namespace PrettyRegistryXml.Vulkan
             Console.WriteLine(options.ToString());
 
             var formatter = new XmlFormatter(options);
-            Console.WriteLine($"Formatting registry {options.InputFile} -> {options.ActualOutputFile}");
-            RegistryProcessor.ProcessFile(formatter, options.InputFile, options.ActualOutputFile);
+            if (Directory.Exists(options.InputFile))
+            {
+                Console.WriteLine($"Processing XML files recursively from {options.InputFile} to {options.ActualOutputFile}");
+                int count = RegistryProcessor.ProcessDirectory(
+                    formatter,
+                    options.InputFile,
+                    options.ActualOutputFile,
+                    (inputFile, outputFile) => Console.WriteLine($"Formatted {inputFile} -> {outputFile}"));
+                Console.WriteLine($"Processed {count} XML file(s)");
+            }
+            else
+            {
+                Console.WriteLine($"Formatting registry {options.InputFile} -> {options.ActualOutputFile}");
+                RegistryProcessor.ProcessFile(formatter, options.InputFile, options.ActualOutputFile);
+            }
         }
 
         static int Main(string[] args)
@@ -30,6 +43,8 @@ namespace PrettyRegistryXml.Vulkan
             if (string.IsNullOrEmpty(options.InputFile))
             {
                 Console.WriteLine("Usage: PrettyRegistryXml.Vulkan <input> [<output>] [--wrap-extensions=true/false] ...");
+                Console.WriteLine("  <input>  Path to an XML file, or a directory to process *.xml files recursively.");
+                Console.WriteLine("  <output> Output file or directory path (defaults to <input>, replacing in-place).");
                 return 0;
             }
 

@@ -5,16 +5,17 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 
 namespace PrettyRegistryXml.Vulkan
 {
     public class Options
     {
-        // Path to original vk.xml file from Vulkan
+        // Path to original vk.xml file from Vulkan, or a directory containing XML files to process recursively.
         public string InputFile { get; set; }
 
-        // Path to write formatted output file. Defaults to the same as the input file.
+        // Path to write formatted output file or directory. Defaults to the same as the input path.
         public string OutputFile { get; set; }
 
         /// <summary>
@@ -23,7 +24,7 @@ namespace PrettyRegistryXml.Vulkan
         /// <value></value>
         public string ActualOutputFile
         {
-            get { return OutputFile != null ? OutputFile : InputFile; }
+            get { return !string.IsNullOrEmpty(OutputFile) ? OutputFile : InputFile; }
         }
 
         // Whether to wrap attributes of <extension> tags.
@@ -102,8 +103,9 @@ namespace PrettyRegistryXml.Vulkan
         public override string ToString()
         {
             var sb = new StringBuilder();
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "- Input file: {0}", InputFile));
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "- Output file: {0}", ActualOutputFile));
+            string pathKind = !string.IsNullOrEmpty(InputFile) && Directory.Exists(InputFile) ? "directory" : "file";
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "- Input {0}: {1}", pathKind, InputFile));
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "- Output {0}: {1}", pathKind, ActualOutputFile));
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "- Wrap extensions attributes: {0}", WrapExtensions));
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "- Align attributes of children of SPIR-V tags: {0}", AlignSPIRV));
             return sb.ToString();

@@ -71,15 +71,16 @@ namespace PrettyRegistryXml.OpenXR.Tests
             WriteFile(inputDir, "README.txt", "not xml");
             WriteFile(inputDir, Path.Combine("sub", "schema.rnc"), "not xml");
 
-            var formatter = new XmlFormatter(new Options
+            var options = new Options
             {
+                InputFile = inputDir,
+                OutputFile = outputDir,
                 SortCodes = false,
                 DeindentExtensions = true,
                 AlignMemberNames = true,
-            });
+            };
 
-            int count = RegistryProcessor.ProcessDirectory(formatter, inputDir, outputDir);
-            Assert.Equal(3, count);
+            Program.Run(options);
 
             // Output tree is recreated with formatted files of the same names.
             Assert.Equal(expectedXml, ReadNormalized(Path.Combine(outputDir, "root.xml")));
@@ -106,21 +107,38 @@ namespace PrettyRegistryXml.OpenXR.Tests
             WriteFile(dir, Path.Combine("a", "b", "leaf.xml"), inputXml);
             WriteFile(dir, "keep.txt", "untouched");
 
-            var formatter = new XmlFormatter(new Options
+            // Use trailing separator / relative segment to verify normalized path equality.
+            var options = new Options
             {
+                InputFile = dir,
+                OutputFile = Path.Combine(dir, ".") + Path.DirectorySeparatorChar,
                 SortCodes = false,
                 DeindentExtensions = true,
                 AlignMemberNames = true,
-            });
+            };
 
-            // Use trailing separator / relative segment to verify normalized path equality.
-            string equivalentOutputDir = Path.Combine(dir, ".") + Path.DirectorySeparatorChar;
-            int count = RegistryProcessor.ProcessDirectory(formatter, dir, equivalentOutputDir);
-            Assert.Equal(2, count);
+            Program.Run(options);
 
             Assert.Equal(expectedXml, ReadNormalized(Path.Combine(dir, "top.xml")));
             Assert.Equal(expectedXml, ReadNormalized(Path.Combine(dir, "a", "b", "leaf.xml")));
             Assert.Equal("untouched", File.ReadAllText(Path.Combine(dir, "keep.txt")));
+        }
+
+        [Fact]
+        public void ReplacesFilesInPlaceWhenOutputIsOmitted()
+        {
+            var dir = CreateSubDir("inplace-default");
+            var inputXml = ReadTestFile("align-members-in.xml");
+            var expectedXml = TestDataUtils.NormalizeText(ReadTestFile("align-members-out.xml"));
+
+            WriteFile(dir, "top.xml", inputXml);
+            WriteFile(dir, Path.Combine("child", "nested.xml"), inputXml);
+
+            var options = Options.Parse([dir, "--sort-codes=false"]);
+            Program.Run(options);
+
+            Assert.Equal(expectedXml, ReadNormalized(Path.Combine(dir, "top.xml")));
+            Assert.Equal(expectedXml, ReadNormalized(Path.Combine(dir, "child", "nested.xml")));
         }
 
         [Fact]
@@ -134,11 +152,16 @@ namespace PrettyRegistryXml.OpenXR.Tests
             WriteFile(inputDir, "a.xml", inputXml);
             WriteFile(inputDir, Path.Combine("sub", "b.xml"), inputXml);
 
-            var formatter = new XmlFormatter(new Options { SortCodes = false });
+            var options = new Options
+            {
+                InputFile = inputDir,
+                OutputFile = outputDir,
+                SortCodes = false,
+            };
 
             // Run twice to ensure existing files inside outputDir are not re-processed into outputDir/out.
-            Assert.Equal(2, RegistryProcessor.ProcessDirectory(formatter, inputDir, outputDir));
-            Assert.Equal(2, RegistryProcessor.ProcessDirectory(formatter, inputDir, outputDir));
+            Program.Run(options);
+            Program.Run(options);
 
             Assert.Equal(expectedXml, ReadNormalized(Path.Combine(outputDir, "a.xml")));
             Assert.Equal(expectedXml, ReadNormalized(Path.Combine(outputDir, "sub", "b.xml")));
@@ -164,9 +187,14 @@ namespace PrettyRegistryXml.OpenXR.Tests
             var inputDir = CreateSubDir("err-dir-in");
             var existingFile = Path.Combine(_tempRoot, "existing.xml");
             File.WriteAllText(existingFile, "<registry/>");
-            var formatter = new XmlFormatter(new Options());
 
-            Assert.Throws<ArgumentException>(() => RegistryProcessor.ProcessDirectory(formatter, inputDir, existingFile));
+            var options = new Options
+            {
+                InputFile = inputDir,
+                OutputFile = existingFile,
+            };
+
+            Assert.Throws<ArgumentException>(() => Program.Run(options));
         }
 
         [Fact]
@@ -175,18 +203,23 @@ namespace PrettyRegistryXml.OpenXR.Tests
             var existingDir = CreateSubDir("err-dir-out");
             var inputFile = Path.Combine(_tempRoot, "input.xml");
             File.WriteAllText(inputFile, ReadTestFile("sample.xml"));
-            var formatter = new XmlFormatter(new Options());
 
-            Assert.Throws<ArgumentException>(() => RegistryProcessor.ProcessFile(formatter, inputFile, existingDir));
+            var options = new Options
+            {
+                InputFile = inputFile,
+                OutputFile = existingDir,
+            };
+
+            Assert.Throws<ArgumentException>(() => Program.Run(options));
         }
 
         [Fact]
         public void ThrowsFileNotFoundWhenInputDoesNotExist()
         {
             var missing = Path.Combine(_tempRoot, "does-not-exist");
-            var formatter = new XmlFormatter(new Options());
+            var options = new Options { InputFile = missing };
 
-            Assert.Throws<FileNotFoundException>(() => RegistryProcessor.ProcessPath(formatter, missing));
+            Assert.Throws<FileNotFoundException>(() => Program.Run(options));
         }
 
         [Fact]
@@ -197,9 +230,13 @@ namespace PrettyRegistryXml.OpenXR.Tests
             WriteFile(inputDir, "good.xml", ReadTestFile("sample.xml"));
             WriteFile(inputDir, Path.Combine("sub", "broken.xml"), "<registry><unclosed></registry>");
 
-            var formatter = new XmlFormatter(new Options());
+            var options = new Options
+            {
+                InputFile = inputDir,
+                OutputFile = outputDir,
+            };
 
-            var ex = Assert.Throws<InvalidOperationException>(() => RegistryProcessor.ProcessDirectory(formatter, inputDir, outputDir));
+            var ex = Assert.Throws<InvalidOperationException>(() => Program.Run(options));
             Assert.Contains("broken.xml", ex.Message);
             Assert.IsType<XmlException>(ex.InnerException);
         }
@@ -225,6 +262,21 @@ namespace PrettyRegistryXml.OpenXR.Tests
             Assert.Equal(2, RegistryProcessor.ProcessPath(formatter, dir, outDir));
             Assert.Equal(expectedXml, ReadNormalized(Path.Combine(outDir, "a.xml")));
             Assert.Equal(expectedXml, ReadNormalized(Path.Combine(outDir, "sub", "b.xml")));
+        }
+
+        [Fact]
+        public void OptionsToStringDescribesDirectoryVsFile()
+        {
+            var dir = CreateSubDir("tostring-dir");
+            var dirOpts = new Options { InputFile = dir };
+            Assert.Contains("- Input directory:", dirOpts.ToString());
+            Assert.Contains("- Output directory:", dirOpts.ToString());
+
+            var file = Path.Combine(dir, "sample.xml");
+            File.WriteAllText(file, "<registry/>");
+            var fileOpts = new Options { InputFile = file };
+            Assert.Contains("- Input file:", fileOpts.ToString());
+            Assert.Contains("- Output file:", fileOpts.ToString());
         }
     }
 }
