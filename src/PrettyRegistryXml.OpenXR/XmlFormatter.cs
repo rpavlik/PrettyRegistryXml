@@ -56,6 +56,8 @@ namespace PrettyRegistryXml.OpenXR
         /// </summary>
         private bool AlignMemberNames { get; set; }
 
+        private static readonly Regex WhitespaceRunRegex = new Regex(@"\s+", RegexOptions.Compiled);
+
         private readonly ReturnCodeSorter CodeSorter = new ReturnCodeSorter();
 
         /// <summary>
@@ -452,7 +454,7 @@ namespace PrettyRegistryXml.OpenXR
             }
             if (NormalizeAttributeSpaces)
             {
-                value = Regex.Replace(value, "\\s+", " ");
+                value = WhitespaceRunRegex.Replace(value, " ");
             }
             return value;
         }

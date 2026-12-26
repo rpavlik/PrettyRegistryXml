@@ -7,6 +7,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 using System.Xml.Linq;
 
 namespace PrettyRegistryXml.Core
@@ -82,11 +85,14 @@ namespace PrettyRegistryXml.Core
         /// If <paramref name="outputDirectory"/> refers to the same directory as <paramref name="inputDirectory"/>,
         /// files are replaced in-place. If <paramref name="outputDirectory"/> is a subdirectory of
         /// <paramref name="inputDirectory"/>, any files already inside <paramref name="outputDirectory"/> are skipped.
+        /// Files are formatted in parallel by default because <see cref="XmlFormatterBase"/> implementations are stateless
+        /// across <see cref="XmlFormatterBase.Process(XDocument)"/> calls.
         /// </remarks>
         /// <param name="formatter">The formatter policy to apply.</param>
         /// <param name="inputDirectory">Root directory to search recursively for <c>*.xml</c> files.</param>
         /// <param name="outputDirectory">Destination root directory for formatted files.</param>
-        /// <param name="onFileProcessed">Optional callback invoked after each file is written, receiving <c>(inputFile, outputFile)</c>.</param>
+        /// <param name="onFileProcessed">Optional callback invoked after each file is written, receiving <c>(inputFile, outputFile)</c>. May be invoked from multiple threads when <paramref name="parallel"/> is true.</param>
+        /// <param name="parallel">Whether to process multiple files in parallel across CPU cores.</param>
         /// <returns>The number of XML files processed.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="formatter"/> is null.</exception>
         /// <exception cref="ArgumentException">Thrown when paths are empty, or when <paramref name="outputDirectory"/> is an existing file.</exception>
@@ -95,7 +101,8 @@ namespace PrettyRegistryXml.Core
             XmlFormatterBase formatter,
             string inputDirectory,
             string outputDirectory,
-            Action<string, string>? onFileProcessed = null)
+            Action<string, string>? onFileProcessed = null,
+            bool parallel = true)
         {
             ArgumentNullException.ThrowIfNull(formatter, nameof(formatter));
             if (string.IsNullOrEmpty(inputDirectory))
@@ -172,7 +179,7 @@ namespace PrettyRegistryXml.Core
                 }
             }
 
-            foreach (var pair in filePairs)
+            void FormatPair((string InputFile, string OutputFile) pair)
             {
                 try
                 {
@@ -190,6 +197,40 @@ namespace PrettyRegistryXml.Core
                 }
             }
 
+            if (parallel && filePairs.Count > 1)
+            {
+                // Cap concurrency on high-core-count machines under Workstation GC, where
+                // excessive threads contend on the single Gen0 GC heap and degrade throughput.
+                int maxParallelism = Math.Min(
+                    Environment.ProcessorCount,
+                    GCSettings.IsServerGC ? 16 : 8);
+                var parallelOptions = new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = Math.Max(1, maxParallelism),
+                };
+
+                try
+                {
+                    Parallel.ForEach(filePairs, parallelOptions, FormatPair);
+                }
+                catch (AggregateException ex)
+                {
+                    var flattened = ex.Flatten();
+                    if (flattened.InnerExceptions.Count == 1)
+                    {
+                        ExceptionDispatchInfo.Capture(flattened.InnerExceptions[0]).Throw();
+                    }
+                    throw flattened;
+                }
+            }
+            else
+            {
+                foreach (var pair in filePairs)
+                {
+                    FormatPair(pair);
+                }
+            }
+
             return filePairs.Count;
         }
 
@@ -201,12 +242,14 @@ namespace PrettyRegistryXml.Core
         /// <param name="inputPath">Path to an XML file or a directory containing XML files.</param>
         /// <param name="outputPath">Optional output file or directory path. Defaults to <paramref name="inputPath"/> (in-place).</param>
         /// <param name="onFileProcessed">Optional callback invoked after each file is written.</param>
+        /// <param name="parallel">Whether to process directory files in parallel.</param>
         /// <returns>The number of XML files processed.</returns>
         public static int ProcessPath(
             XmlFormatterBase formatter,
             string inputPath,
             string? outputPath = null,
-            Action<string, string>? onFileProcessed = null)
+            Action<string, string>? onFileProcessed = null,
+            bool parallel = true)
         {
             if (string.IsNullOrEmpty(inputPath))
             {
@@ -217,7 +260,7 @@ namespace PrettyRegistryXml.Core
 
             if (Directory.Exists(inputPath))
             {
-                return ProcessDirectory(formatter, inputPath, actualOutputPath, onFileProcessed);
+                return ProcessDirectory(formatter, inputPath, actualOutputPath, onFileProcessed, parallel);
             }
 
             if (File.Exists(inputPath))

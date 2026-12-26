@@ -169,6 +169,35 @@ namespace PrettyRegistryXml.OpenXR.Tests
         }
 
         [Fact]
+        public void ParallelAndSequentialProduceIdenticalOutput()
+        {
+            var inputDir = CreateSubDir("compare-input");
+            var parallelOut = Path.Combine(_tempRoot, "compare-parallel");
+            var sequentialOut = Path.Combine(_tempRoot, "compare-sequential");
+
+            var inputXml = ReadTestFile("align-members-in.xml");
+            for (int i = 0; i < 12; i++)
+            {
+                WriteFile(inputDir, Path.Combine($"dir{i % 3}", $"file{i}.xml"), inputXml);
+            }
+
+            var formatter = new XmlFormatter(new Options { SortCodes = false });
+            int parallelCount = RegistryProcessor.ProcessDirectory(formatter, inputDir, parallelOut, parallel: true);
+            int sequentialCount = RegistryProcessor.ProcessDirectory(formatter, inputDir, sequentialOut, parallel: false);
+
+            Assert.Equal(12, parallelCount);
+            Assert.Equal(12, sequentialCount);
+
+            for (int i = 0; i < 12; i++)
+            {
+                var rel = Path.Combine($"dir{i % 3}", $"file{i}.xml");
+                Assert.Equal(
+                    File.ReadAllText(Path.Combine(sequentialOut, rel)),
+                    File.ReadAllText(Path.Combine(parallelOut, rel)));
+            }
+        }
+
+        [Fact]
         public void EmptyDirectoryCreatesOutputDirectoryAndReturnsZero()
         {
             var inputDir = CreateSubDir("empty-in");

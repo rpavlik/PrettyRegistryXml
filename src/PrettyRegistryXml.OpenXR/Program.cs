@@ -59,6 +59,14 @@ namespace PrettyRegistryXml.OpenXR
                 Run(options);
                 return 0;
             }
+            catch (AggregateException ex)
+            {
+                foreach (var inner in ex.Flatten().InnerExceptions)
+                {
+                    Console.Error.WriteLine($"Error: {inner.Message}");
+                }
+                return 1;
+            }
             catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is XmlException || ex is InvalidOperationException)
             {
                 Console.Error.WriteLine($"Error: {ex.Message}");

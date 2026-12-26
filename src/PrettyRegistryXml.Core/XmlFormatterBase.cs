@@ -27,6 +27,8 @@ namespace PrettyRegistryXml.Core
     /// </remarks>
     public abstract class XmlFormatterBase
     {
+        private static readonly Regex SpaceBeforeSelfCloseRegex = new Regex(@"\s*/>", RegexOptions.Compiled);
+
         /// <value>Width (in spaces) of a single indent level</value>
         public abstract int IndentLevelWidth { get; }
 
@@ -96,7 +98,7 @@ namespace PrettyRegistryXml.Core
             {
                 WriteElement(writer, document.Root);
             }
-            return Regex.Replace(sb.ToString(), @"\s*/>", "/>");
+            return SpaceBeforeSelfCloseRegex.Replace(sb.ToString(), "/>");
         }
 
         /// <summary>
