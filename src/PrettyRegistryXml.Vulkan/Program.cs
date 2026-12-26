@@ -2,10 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 
-using PrettyRegistryXml.Core;
 using System;
 using System.IO;
-using System.Xml.Linq;
+using System.Xml;
+
+using PrettyRegistryXml.Core;
 
 namespace PrettyRegistryXml.Vulkan
 {
@@ -17,28 +18,31 @@ namespace PrettyRegistryXml.Vulkan
         {
             Console.WriteLine("Configuration:");
             Console.WriteLine(options.ToString());
-            Console.WriteLine($"Reading registry from {options.InputFile}");
 
-            var roundtripper = XmlRoundtripper.ParseAndLoad(options.InputFile, out XDocument document);
-
-            Console.WriteLine("Processing with formatter");
             var formatter = new XmlFormatter(options);
-            var result = formatter.Process(document);
-
-            Console.WriteLine($"Writing processed registry to {options.ActualOutputFile}");
-            using var outStream = new FileStream(options.ActualOutputFile, FileMode.Create, FileAccess.Write);
-            roundtripper.Write(result, outStream);
+            Console.WriteLine($"Formatting registry {options.InputFile} -> {options.ActualOutputFile}");
+            RegistryProcessor.ProcessFile(formatter, options.InputFile, options.ActualOutputFile);
         }
 
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             var options = Options.Parse(args);
             if (string.IsNullOrEmpty(options.InputFile))
             {
                 Console.WriteLine("Usage: PrettyRegistryXml.Vulkan <input> [<output>] [--wrap-extensions=true/false] ...");
-                return;
+                return 0;
             }
-            Run(options);
+
+            try
+            {
+                Run(options);
+                return 0;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is XmlException || ex is InvalidOperationException)
+            {
+                Console.Error.WriteLine($"Error: {ex.Message}");
+                return 1;
+            }
         }
     }
 }
